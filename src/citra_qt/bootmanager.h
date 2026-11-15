@@ -129,6 +129,7 @@ public:
     void DoneCurrent() override;
     void PollEvents() override;
     std::unique_ptr<Frontend::GraphicsContext> CreateSharedContext() const override;
+    CursorInfo GetCursorInfo() const override;
 
     void BackupGeometry();
     void RestoreGeometry();

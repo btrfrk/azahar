@@ -368,6 +368,13 @@ void QtConfig::ReadControlValues() {
                            .toStdString();
             map.touch_button =
                 ReadSetting(Settings::QKeys::touch_button, QString{}).toString().toStdString();
+            map.cursor_button =
+                ReadSetting(Settings::QKeys::cursor_button, QString{}).toString().toStdString();
+            map.cursor_stick =
+                ReadSetting(Settings::QKeys::cursor_stick, QString{}).toString().toStdString();
+            map.cursor_touch_button = ReadSetting(Settings::QKeys::cursor_touch_button, QString{})
+                                          .toString()
+                                          .toStdString();
             const int num_touch_maps = qt_config->beginReadArray(QStringLiteral("entries"));
             map.buttons.reserve(num_touch_maps);
             for (int i = 0; i < num_touch_maps; i++) {
@@ -1075,6 +1082,12 @@ void QtConfig::SaveControlValues() {
                      QStringLiteral("default"));
         WriteSetting(Settings::QKeys::touch_button, QString::fromStdString(map.touch_button),
                      QString{});
+        WriteSetting(Settings::QKeys::cursor_button, QString::fromStdString(map.cursor_button),
+                     QString{});
+        WriteSetting(Settings::QKeys::cursor_stick, QString::fromStdString(map.cursor_stick),
+                     QString{});
+        WriteSetting(Settings::QKeys::cursor_touch_button,
+                     QString::fromStdString(map.cursor_touch_button), QString{});
         qt_config->beginWriteArray(QStringLiteral("entries"));
         for (std::size_t q = 0; q < map.buttons.size(); ++q) {
             qt_config->setArrayIndex(static_cast<int>(q));

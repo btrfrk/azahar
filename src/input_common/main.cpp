@@ -37,7 +37,7 @@ void Init() {
     gcbuttons = std::make_shared<GCButtonFactory>(gcadapter);
     RegisterMaskableButtonFactory("gcpad", gcbuttons);
     gcanalog = std::make_shared<GCAnalogFactory>(gcadapter);
-    Input::RegisterFactory<Input::AnalogDevice>("gcpad", gcanalog);
+    RegisterMaskableAnalogFactory("gcpad", gcanalog);
 #endif
     keyboard = std::make_shared<Keyboard>();
     RegisterMaskableButtonFactory("keyboard", keyboard);
@@ -56,7 +56,7 @@ void Init() {
 void Shutdown() {
 #ifdef ENABLE_GCADAPTER
     UnregisterMaskableButtonFactory("gcpad");
-    Input::UnregisterFactory<Input::AnalogDevice>("gcpad");
+    UnregisterMaskableAnalogFactory("gcpad");
     gcbuttons.reset();
     gcanalog.reset();
 #endif

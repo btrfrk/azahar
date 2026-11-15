@@ -67,6 +67,15 @@ static QString ButtonToText(const Common::ParamPackage& param) {
     return QObject::tr("[unknown]");
 }
 
+static QString StickToText(const Common::ParamPackage& param) {
+    if (!param.Has("engine")) {
+        return QObject::tr("[not set]");
+    }
+    return QObject::tr("Axis %1, %2")
+        .arg(QString::fromStdString(param.Get("axis_x", "")),
+             QString::fromStdString(param.Get("axis_y", "")));
+}
+
 ConfigureTouchFromButton::ConfigureTouchFromButton(
     QWidget* parent, const std::vector<Settings::TouchFromButtonMap>& touch_maps,
     const int default_index)
@@ -112,7 +121,7 @@ void ConfigureTouchFromButton::SetConfiguration() {
 void ConfigureTouchFromButton::UpdateUiDisplay() {
     ui->button_delete->setEnabled(touch_maps.size() > 1);
     ui->button_delete_bind->setEnabled(false);
-    UpdateTouchButtonDisplay();
+    UpdateMapBindingDisplay();
 
     binding_list_model->removeRows(0, binding_list_model->rowCount());
 
@@ -130,19 +139,47 @@ void ConfigureTouchFromButton::UpdateUiDisplay() {
     }
 }
 
-void ConfigureTouchFromButton::UpdateTouchButtonDisplay() {
-    const auto& touch_button = touch_maps[selected_index].touch_button;
-    ui->touch_button->setText(ButtonToText(Common::ParamPackage{touch_button}));
-    ui->touch_button_clear->setEnabled(!touch_button.empty());
+void ConfigureTouchFromButton::UpdateMapBindingDisplay() {
+    const auto& map = touch_maps[selected_index];
+    ui->touch_button->setText(ButtonToText(Common::ParamPackage{map.touch_button}));
+    ui->touch_button_clear->setEnabled(!map.touch_button.empty());
+    ui->cursor_button->setText(ButtonToText(Common::ParamPackage{map.cursor_button}));
+    ui->cursor_button_clear->setEnabled(!map.cursor_button.empty());
+    ui->cursor_stick->setText(StickToText(Common::ParamPackage{map.cursor_stick}));
+    ui->cursor_stick_clear->setEnabled(!map.cursor_stick.empty());
+    ui->cursor_touch_button->setText(ButtonToText(Common::ParamPackage{map.cursor_touch_button}));
+    ui->cursor_touch_button_clear->setEnabled(!map.cursor_touch_button.empty());
 }
 
 void ConfigureTouchFromButton::ConnectEvents() {
-    connect(ui->touch_button, &QPushButton::clicked, this,
-            &ConfigureTouchFromButton::GetTouchButtonInput);
-    connect(ui->touch_button_clear, &QPushButton::clicked, this, [this] {
-        touch_maps[selected_index].touch_button.clear();
-        UpdateTouchButtonDisplay();
-    });
+    using InputCommon::Polling::DeviceType;
+    const auto connect_map_binding = [this](QPushButton* button, QPushButton* clear,
+                                            std::string Settings::TouchFromButtonMap::* binding,
+                                            DeviceType type) {
+        connect(button, &QPushButton::clicked, this, [this, button, binding, type] {
+            if (type == DeviceType::Analog &&
+                QMessageBox::information(this, tr("Information"),
+                                         tr("After pressing OK, first move your joystick "
+                                            "horizontally, and then vertically."),
+                                         QMessageBox::Ok | QMessageBox::Cancel) !=
+                    QMessageBox::Ok) {
+                return;
+            }
+            GetMapBindingInput(button, binding, type);
+        });
+        connect(clear, &QPushButton::clicked, this, [this, binding] {
+            (touch_maps[selected_index].*binding).clear();
+            UpdateMapBindingDisplay();
+        });
+    };
+    connect_map_binding(ui->touch_button, ui->touch_button_clear,
+                        &Settings::TouchFromButtonMap::touch_button, DeviceType::Button);
+    connect_map_binding(ui->cursor_button, ui->cursor_button_clear,
+                        &Settings::TouchFromButtonMap::cursor_button, DeviceType::Button);
+    connect_map_binding(ui->cursor_stick, ui->cursor_stick_clear,
+                        &Settings::TouchFromButtonMap::cursor_stick, DeviceType::Analog);
+    connect_map_binding(ui->cursor_touch_button, ui->cursor_touch_button_clear,
+                        &Settings::TouchFromButtonMap::cursor_touch_button, DeviceType::Button);
     connect(ui->mapping, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int index) {
         SaveCurrentMapping();
         selected_index = index;
@@ -260,24 +297,28 @@ void ConfigureTouchFromButton::GetButtonInput(const int row_index, const bool is
         }
     };
 
-    StartPolling();
+    StartPolling(InputCommon::Polling::DeviceType::Button);
 }
 
-void ConfigureTouchFromButton::GetTouchButtonInput() {
-    ui->touch_button->setText(tr("[press key]"));
+void ConfigureTouchFromButton::GetMapBindingInput(
+    QPushButton* button, std::string Settings::TouchFromButtonMap::* binding,
+    InputCommon::Polling::DeviceType type) {
+    button->setText(type == InputCommon::Polling::DeviceType::Analog ? tr("[move stick]")
+                                                                     : tr("[press key]"));
 
-    input_setter = [this](const Common::ParamPackage& params, const bool cancel) {
+    input_setter = [this, binding](const Common::ParamPackage& params, const bool cancel) {
         if (!cancel) {
-            touch_maps[selected_index].touch_button = params.Serialize();
+            touch_maps[selected_index].*binding = params.Serialize();
         }
-        UpdateTouchButtonDisplay();
+        UpdateMapBindingDisplay();
     };
 
-    StartPolling();
+    StartPolling(type);
 }
 
-void ConfigureTouchFromButton::StartPolling() {
-    device_pollers = InputCommon::Polling::GetPollers(InputCommon::Polling::DeviceType::Button);
+void ConfigureTouchFromButton::StartPolling(InputCommon::Polling::DeviceType type) {
+    polling_analog = type == InputCommon::Polling::DeviceType::Analog;
+    device_pollers = InputCommon::Polling::GetPollers(type);
 
     for (auto& poller : device_pollers) {
         poller->Start();
@@ -418,6 +459,9 @@ void ConfigureTouchFromButton::keyPressEvent(QKeyEvent* event) {
     }
 
     if (event->key() != Qt::Key_Escape) {
+        if (polling_analog) {
+            return;
+        }
         SetPollingResult(Common::ParamPackage{InputCommon::GenerateKeyboardParam(event->key())},
                          false);
     } else {

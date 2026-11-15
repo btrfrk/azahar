@@ -796,7 +796,7 @@ private:
 SDLState::SDLState() {
     using namespace Input;
     InputCommon::RegisterMaskableButtonFactory("sdl", std::make_shared<SDLButtonFactory>(*this));
-    RegisterFactory<AnalogDevice>("sdl", std::make_shared<SDLAnalogFactory>(*this));
+    InputCommon::RegisterMaskableAnalogFactory("sdl", std::make_shared<SDLAnalogFactory>(*this));
     RegisterFactory<MotionDevice>("sdl", std::make_shared<SDLMotionFactory>(*this));
     RegisterFactory<TouchDevice>("sdl", std::make_shared<SDLTouchFactory>(*this));
     // If the frontend is going to manage the event loop, then we dont start one here
@@ -852,7 +852,7 @@ SDLState::SDLState() {
 SDLState::~SDLState() {
     using namespace Input;
     InputCommon::UnregisterMaskableButtonFactory("sdl");
-    UnregisterFactory<AnalogDevice>("sdl");
+    InputCommon::UnregisterMaskableAnalogFactory("sdl");
     UnregisterFactory<MotionDevice>("sdl");
     UnregisterFactory<TouchDevice>("sdl");
     CloseJoysticks();

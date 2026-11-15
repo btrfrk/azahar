@@ -496,6 +496,11 @@ struct TouchFromButtonMap {
     std::vector<std::string> buttons;
     /// If set, entries only touch while this button is held.
     std::string touch_button;
+    /// If all three are set, cursor_button toggles cursor mode, in which cursor_stick moves a
+    /// cursor and cursor_touch_button touches at it.
+    std::string cursor_button;
+    std::string cursor_stick;
+    std::string cursor_touch_button;
 };
 
 /// A special region value indicating that citra will automatically select a region

@@ -123,6 +123,141 @@
     </layout>
    </item>
    <item>
+    <widget class="QGroupBox" name="cursor_group">
+     <property name="title">
+      <string>Cursor</string>
+     </property>
+     <property name="toolTip">
+      <string>If all three are set, the toggle button turns cursor mode on and off. In cursor mode, the stick moves a cursor on the bottom screen and the touch button touches at the cursor; both are hidden from the game.</string>
+     </property>
+     <layout class="QVBoxLayout" name="cursor_group_layout">
+      <item>
+       <layout class="QHBoxLayout" name="cursor_button_layout">
+        <item>
+         <widget class="QLabel" name="cursor_button_label">
+          <property name="text">
+           <string>Toggle button:</string>
+          </property>
+          <property name="toolTip">
+           <string>Turns cursor mode on and off. Always hidden from the game.</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="cursor_button">
+          <property name="toolTip">
+           <string>Turns cursor mode on and off. Always hidden from the game.</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="cursor_button_clear">
+          <property name="text">
+           <string>Clear</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="cursor_button_spacer">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>40</width>
+            <height>20</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="cursor_stick_layout">
+        <item>
+         <widget class="QLabel" name="cursor_stick_label">
+          <property name="text">
+           <string>Stick:</string>
+          </property>
+          <property name="toolTip">
+           <string>Moves the cursor in cursor mode. Reads as centered to the game while cursor mode is on.</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="cursor_stick">
+          <property name="toolTip">
+           <string>Moves the cursor in cursor mode. Reads as centered to the game while cursor mode is on.</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="cursor_stick_clear">
+          <property name="text">
+           <string>Clear</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="cursor_stick_spacer">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>40</width>
+            <height>20</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="cursor_touch_button_layout">
+        <item>
+         <widget class="QLabel" name="cursor_touch_button_label">
+          <property name="text">
+           <string>Touch button:</string>
+          </property>
+          <property name="toolTip">
+           <string>Touches at the cursor in cursor mode. Presses that begin in cursor mode are hidden from the game.</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="cursor_touch_button">
+          <property name="toolTip">
+           <string>Touches at the cursor in cursor mode. Presses that begin in cursor mode are hidden from the game.</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="cursor_touch_button_clear">
+          <property name="text">
+           <string>Clear</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="cursor_touch_button_spacer">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>40</width>
+            <height>20</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
     <layout class="QHBoxLayout" name="horizontalLayout_2">
      <item>
       <widget class="QLabel" name="label_2">

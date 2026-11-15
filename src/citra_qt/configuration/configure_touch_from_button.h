@@ -13,6 +13,7 @@
 
 class QItemSelection;
 class QModelIndex;
+class QPushButton;
 class QStandardItemModel;
 class QStandardItem;
 class QTimer;
@@ -24,7 +25,8 @@ class ParamPackage;
 namespace InputCommon {
 namespace Polling {
 class DevicePoller;
-}
+enum class DeviceType;
+} // namespace Polling
 } // namespace InputCommon
 
 namespace Ui {
@@ -67,10 +69,12 @@ private:
     void SetConfiguration();
     void UpdateUiDisplay();
     void ConnectEvents();
-    void UpdateTouchButtonDisplay();
+    void UpdateMapBindingDisplay();
     void GetButtonInput(int row_index, bool is_new);
-    void GetTouchButtonInput();
-    void StartPolling();
+    void GetMapBindingInput(QPushButton* button,
+                            std::string Settings::TouchFromButtonMap::* binding,
+                            InputCommon::Polling::DeviceType type);
+    void StartPolling(InputCommon::Polling::DeviceType type);
     void SetPollingResult(const Common::ParamPackage& params, bool cancel);
     void SaveCurrentMapping();
 
@@ -82,6 +86,7 @@ private:
     std::unique_ptr<QTimer> timeout_timer;
     std::unique_ptr<QTimer> poll_timer;
     std::vector<std::unique_ptr<InputCommon::Polling::DevicePoller>> device_pollers;
+    bool polling_analog = false;
     std::optional<std::function<void(const Common::ParamPackage&, bool)>> input_setter;
 
     static constexpr int DataRoleDot = Qt::ItemDataRole::UserRole + 2;

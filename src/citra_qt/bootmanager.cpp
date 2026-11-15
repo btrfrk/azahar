@@ -26,6 +26,7 @@
 #include "input_common/keyboard.h"
 #include "input_common/main.h"
 #include "input_common/motion_emu.h"
+#include "input_common/touch_from_button.h"
 #include "video_core/custom_textures/custom_tex_manager.h"
 #include "video_core/gpu.h"
 #include "video_core/renderer_base.h"
@@ -568,6 +569,21 @@ std::pair<u32, u32> GRenderWindow::ScaleTouch(const QPointF pos) const {
     const qreal pixel_ratio = windowPixelRatio();
     return {static_cast<u32>(std::max(std::round(pos.x() * pixel_ratio), qreal{0.0})),
             static_cast<u32>(std::max(std::round(pos.y() * pixel_ratio), qreal{0.0}))};
+}
+
+Frontend::EmuWindow::CursorInfo GRenderWindow::GetCursorInfo() const {
+    const auto cursor = InputCommon::GetTouchCursor();
+    if (!cursor.visible) {
+        return {};
+    }
+    // Inverse of the touch mapping in EmuWindow::TouchPressed.
+    const auto& bottom_screen = GetFramebufferLayout().bottom_screen;
+    const auto width = static_cast<float>(bottom_screen.GetWidth());
+    const auto height = static_cast<float>(bottom_screen.GetHeight());
+    if (GetFramebufferLayout().is_rotated) {
+        return {true, cursor.x * width, cursor.y * height};
+    }
+    return {true, cursor.y * width, (1.0f - cursor.x) * height};
 }
 
 void GRenderWindow::closeEvent(QCloseEvent* event) {
