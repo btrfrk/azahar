@@ -222,6 +222,7 @@ if (ENABLE_QT)
         "controller_hotkey_maptype"
         "touch_from_button_map"
         "touch_from_button_maps" # Why are these two so similar? Basically typo bait
+        "touch_button"
         "nand_directory"
         "sdmc_directory"
         "game_id"

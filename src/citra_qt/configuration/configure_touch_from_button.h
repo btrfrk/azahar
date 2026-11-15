@@ -67,7 +67,10 @@ private:
     void SetConfiguration();
     void UpdateUiDisplay();
     void ConnectEvents();
+    void UpdateTouchButtonDisplay();
     void GetButtonInput(int row_index, bool is_new);
+    void GetTouchButtonInput();
+    void StartPolling();
     void SetPollingResult(const Common::ParamPackage& params, bool cancel);
     void SaveCurrentMapping();
 

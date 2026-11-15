@@ -22,6 +22,7 @@
 #include "common/threadsafe_queue.h"
 #include "core/frontend/input.h"
 #include "input_common/sdl/sdl_impl.h"
+#include "input_common/touch_from_button.h"
 
 // These structures are not actually defined in the headers, so we need to define them here to use
 // them.
@@ -794,7 +795,7 @@ private:
 
 SDLState::SDLState() {
     using namespace Input;
-    RegisterFactory<ButtonDevice>("sdl", std::make_shared<SDLButtonFactory>(*this));
+    InputCommon::RegisterMaskableButtonFactory("sdl", std::make_shared<SDLButtonFactory>(*this));
     RegisterFactory<AnalogDevice>("sdl", std::make_shared<SDLAnalogFactory>(*this));
     RegisterFactory<MotionDevice>("sdl", std::make_shared<SDLMotionFactory>(*this));
     RegisterFactory<TouchDevice>("sdl", std::make_shared<SDLTouchFactory>(*this));
@@ -850,7 +851,7 @@ SDLState::SDLState() {
 
 SDLState::~SDLState() {
     using namespace Input;
-    UnregisterFactory<ButtonDevice>("sdl");
+    InputCommon::UnregisterMaskableButtonFactory("sdl");
     UnregisterFactory<AnalogDevice>("sdl");
     UnregisterFactory<MotionDevice>("sdl");
     UnregisterFactory<TouchDevice>("sdl");

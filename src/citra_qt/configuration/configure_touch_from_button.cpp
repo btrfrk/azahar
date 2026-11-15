@@ -112,6 +112,7 @@ void ConfigureTouchFromButton::SetConfiguration() {
 void ConfigureTouchFromButton::UpdateUiDisplay() {
     ui->button_delete->setEnabled(touch_maps.size() > 1);
     ui->button_delete_bind->setEnabled(false);
+    UpdateTouchButtonDisplay();
 
     binding_list_model->removeRows(0, binding_list_model->rowCount());
 
@@ -129,7 +130,19 @@ void ConfigureTouchFromButton::UpdateUiDisplay() {
     }
 }
 
+void ConfigureTouchFromButton::UpdateTouchButtonDisplay() {
+    const auto& touch_button = touch_maps[selected_index].touch_button;
+    ui->touch_button->setText(ButtonToText(Common::ParamPackage{touch_button}));
+    ui->touch_button_clear->setEnabled(!touch_button.empty());
+}
+
 void ConfigureTouchFromButton::ConnectEvents() {
+    connect(ui->touch_button, &QPushButton::clicked, this,
+            &ConfigureTouchFromButton::GetTouchButtonInput);
+    connect(ui->touch_button_clear, &QPushButton::clicked, this, [this] {
+        touch_maps[selected_index].touch_button.clear();
+        UpdateTouchButtonDisplay();
+    });
     connect(ui->mapping, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int index) {
         SaveCurrentMapping();
         selected_index = index;
@@ -247,6 +260,23 @@ void ConfigureTouchFromButton::GetButtonInput(const int row_index, const bool is
         }
     };
 
+    StartPolling();
+}
+
+void ConfigureTouchFromButton::GetTouchButtonInput() {
+    ui->touch_button->setText(tr("[press key]"));
+
+    input_setter = [this](const Common::ParamPackage& params, const bool cancel) {
+        if (!cancel) {
+            touch_maps[selected_index].touch_button = params.Serialize();
+        }
+        UpdateTouchButtonDisplay();
+    };
+
+    StartPolling();
+}
+
+void ConfigureTouchFromButton::StartPolling() {
     device_pollers = InputCommon::Polling::GetPollers(InputCommon::Polling::DeviceType::Button);
 
     for (auto& poller : device_pollers) {

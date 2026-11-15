@@ -366,6 +366,8 @@ void QtConfig::ReadControlValues() {
             map.name = ReadSetting(Settings::QKeys::name, QStringLiteral("default"))
                            .toString()
                            .toStdString();
+            map.touch_button =
+                ReadSetting(Settings::QKeys::touch_button, QString{}).toString().toStdString();
             const int num_touch_maps = qt_config->beginReadArray(QStringLiteral("entries"));
             map.buttons.reserve(num_touch_maps);
             for (int i = 0; i < num_touch_maps; i++) {
@@ -1071,6 +1073,8 @@ void QtConfig::SaveControlValues() {
         const auto& map = Settings::values.touch_from_button_maps[p];
         WriteSetting(Settings::QKeys::name, QString::fromStdString(map.name),
                      QStringLiteral("default"));
+        WriteSetting(Settings::QKeys::touch_button, QString::fromStdString(map.touch_button),
+                     QString{});
         qt_config->beginWriteArray(QStringLiteral("entries"));
         for (std::size_t q = 0; q < map.buttons.size(); ++q) {
             qt_config->setArrayIndex(static_cast<int>(q));

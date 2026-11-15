@@ -35,12 +35,12 @@ void Init() {
 #ifdef ENABLE_GCADAPTER
     gcadapter = std::make_shared<GCAdapter::Adapter>();
     gcbuttons = std::make_shared<GCButtonFactory>(gcadapter);
-    Input::RegisterFactory<Input::ButtonDevice>("gcpad", gcbuttons);
+    RegisterMaskableButtonFactory("gcpad", gcbuttons);
     gcanalog = std::make_shared<GCAnalogFactory>(gcadapter);
     Input::RegisterFactory<Input::AnalogDevice>("gcpad", gcanalog);
 #endif
     keyboard = std::make_shared<Keyboard>();
-    Input::RegisterFactory<Input::ButtonDevice>("keyboard", keyboard);
+    RegisterMaskableButtonFactory("keyboard", keyboard);
     Input::RegisterFactory<Input::AnalogDevice>("analog_from_button",
                                                 std::make_shared<AnalogFromButton>());
     motion_emu = std::make_shared<MotionEmu>();
@@ -55,12 +55,12 @@ void Init() {
 
 void Shutdown() {
 #ifdef ENABLE_GCADAPTER
-    Input::UnregisterFactory<Input::ButtonDevice>("gcpad");
+    UnregisterMaskableButtonFactory("gcpad");
     Input::UnregisterFactory<Input::AnalogDevice>("gcpad");
     gcbuttons.reset();
     gcanalog.reset();
 #endif
-    Input::UnregisterFactory<Input::ButtonDevice>("keyboard");
+    UnregisterMaskableButtonFactory("keyboard");
     keyboard.reset();
     Input::UnregisterFactory<Input::AnalogDevice>("analog_from_button");
     Input::UnregisterFactory<Input::MotionDevice>("motion_emu");

@@ -82,6 +82,47 @@
     </widget>
    </item>
    <item>
+    <layout class="QHBoxLayout" name="touch_button_layout">
+     <item>
+      <widget class="QLabel" name="touch_button_label">
+       <property name="text">
+        <string>Touch button:</string>
+       </property>
+       <property name="toolTip">
+        <string>If set, points only touch while this button is held, and buttons bound to points are hidden from the game while it is held.</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="touch_button">
+       <property name="toolTip">
+        <string>If set, points only touch while this button is held, and buttons bound to points are hidden from the game while it is held.</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="touch_button_clear">
+       <property name="text">
+        <string>Clear</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <spacer name="touch_button_spacer">
+       <property name="orientation">
+        <enum>Qt::Horizontal</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>40</width>
+         <height>20</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+    </layout>
+   </item>
+   <item>
     <layout class="QHBoxLayout" name="horizontalLayout_2">
      <item>
       <widget class="QLabel" name="label_2">

@@ -494,6 +494,8 @@ struct InputProfile {
 struct TouchFromButtonMap {
     std::string name;
     std::vector<std::string> buttons;
+    /// If set, entries only touch while this button is held.
+    std::string touch_button;
 };
 
 /// A special region value indicating that citra will automatically select a region
