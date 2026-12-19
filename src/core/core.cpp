@@ -220,6 +220,7 @@ System::ResultStatus System::RunLoop(bool tight_loop) {
             status_details = e.what();
             return ResultStatus::ErrorSavestate;
         }
+        save_state_completion_count.fetch_add(1, std::memory_order_release);
         frame_limiter.WaitOnce();
         return ResultStatus::Success;
     } else if (save_state_request_status == SaveStateStatus::SAVING && kernel.get() &&
@@ -235,6 +236,7 @@ System::ResultStatus System::RunLoop(bool tight_loop) {
             status_details = e.what();
             return ResultStatus::ErrorSavestate;
         }
+        save_state_completion_count.fetch_add(1, std::memory_order_release);
         frame_limiter.WaitOnce();
         return ResultStatus::Success;
     } else if (save_state_request_status != SaveStateStatus::NONE &&
@@ -828,6 +830,12 @@ void System::Shutdown(bool is_deserializing) {
 
     gpu.reset();
     if (!is_deserializing) {
+        {
+            std::scoped_lock lock{signal_mutex};
+            current_signal = Signal::None;
+            signal_param = 0;
+        }
+        save_state_request_status = SaveStateStatus::NONE;
         lle_modules.clear();
 #ifdef ENABLE_GDBSTUB
         GDBStub::Shutdown();

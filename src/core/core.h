@@ -419,6 +419,10 @@ public:
         return save_state_status;
     }
 
+    [[nodiscard]] u32 GetSaveStateCompletionCount() const noexcept {
+        return save_state_completion_count.load(std::memory_order_acquire);
+    }
+
     void SaveState(u32 slot) const;
 
     void LoadState(u32 slot);
@@ -585,6 +589,7 @@ private:
     SaveStateStatus save_state_request_status = SaveStateStatus::NONE;
     u32 save_state_slot = 0;
     std::chrono::steady_clock::time_point save_state_request_time{};
+    std::atomic<u32> save_state_completion_count{0};
 
     ResultStatus status = ResultStatus::Success;
     std::string status_details = "";
