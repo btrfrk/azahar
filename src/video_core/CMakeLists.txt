@@ -183,6 +183,8 @@ if (ENABLE_VULKAN)
         renderer_vulkan/vk_rasterizer_cache.cpp
         renderer_vulkan/vk_scheduler.cpp
         renderer_vulkan/vk_scheduler.h
+        renderer_vulkan/vk_screen_capture.cpp
+        renderer_vulkan/vk_screen_capture.h
         renderer_vulkan/vk_resource_pool.cpp
         renderer_vulkan/vk_resource_pool.h
         renderer_vulkan/vk_instance.cpp

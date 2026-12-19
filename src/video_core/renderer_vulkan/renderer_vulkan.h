@@ -16,6 +16,7 @@
 #include "video_core/renderer_vulkan/vk_rasterizer.h"
 #include "video_core/renderer_vulkan/vk_render_manager.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
+#include "video_core/renderer_vulkan/vk_screen_capture.h"
 
 namespace Core {
 class System;
@@ -85,6 +86,8 @@ public:
 
     void SwapBuffers() override;
     void TryPresent(int timeout_ms, bool is_secondary) override {}
+
+    void DrawBottomScreenToFrame(Frame* frame, u32 width, u32 height);
 
 private:
     void ReloadPipeline(Settings::StereoRenderOption render_3d);
@@ -157,6 +160,7 @@ private:
     bool secondaryWindowEnabled;
     bool screenRendered;
     u64 previous_game_frame_tick{};
+    ScreenCapture screen_capture;
 };
 
 } // namespace Vulkan

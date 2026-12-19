@@ -2,12 +2,14 @@
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
+#include <algorithm>
 #include <cmath>
 #include <mutex>
 #include "common/settings.h"
 #include "core/3ds.h"
 #include "core/frontend/emu_window.h"
 #include "core/frontend/input.h"
+#include "core/frontend/screen_capture.h"
 
 namespace Frontend {
 /// We need a global touch state that is shared across the different window instances
@@ -24,9 +26,13 @@ public:
 
     std::mutex mutex;
 
-    bool touch_pressed = false; ///< True if touchpad area is currently pressed, otherwise false
-    float touch_x = 0.0f;       ///< Touchpad X-position
-    float touch_y = 0.0f;       ///< Touchpad Y-position
+    bool local_pressed = false;  ///< True if local touchpad area is currently pressed
+    float local_x = 0.0f;        ///< Local touchpad X-position
+    float local_y = 0.0f;        ///< Local touchpad Y-position
+
+    bool remote_pressed = false; ///< True if remote touchpad is currently pressed
+    float remote_x = 0.0f;       ///< Remote touchpad X-position
+    float remote_y = 0.0f;       ///< Remote touchpad Y-position
 
     u64 press_count = 0;       ///< Number of touches that have started
     float last_press_x = 0.0f; ///< X-position of the most recent touch before its release
@@ -46,13 +52,17 @@ private:
         std::tuple<float, float, bool> GetStatus() const override {
             if (auto state = touch_state.lock()) {
                 std::scoped_lock guard{state->mutex};
+                const bool any_pressed = state->remote_pressed || state->local_pressed;
                 // Make sure touch events that are shorter than the read period are also seen.
-                if (!state->touch_pressed && seen_press_count != state->press_count) {
+                if (!any_pressed && seen_press_count != state->press_count) {
                     seen_press_count = state->press_count;
                     return std::make_tuple(state->last_press_x, state->last_press_y, true);
                 }
                 seen_press_count = state->press_count;
-                return std::make_tuple(state->touch_x, state->touch_y, state->touch_pressed);
+                if (state->remote_pressed) {
+                    return std::make_tuple(state->remote_x, state->remote_y, true);
+                }
+                return std::make_tuple(state->local_x, state->local_y, state->local_pressed);
             }
             return std::make_tuple(0.0f, 0.0f, false);
         }
@@ -148,50 +158,102 @@ bool EmuWindow::TouchPressed(unsigned framebuffer_x, unsigned framebuffer_y) {
     std::scoped_lock guard(touch_state->mutex);
 
     if (render_3d_mode == Settings::StereoRenderOption::SideBySide) {
-        touch_state->touch_x =
+        touch_state->local_x =
             static_cast<float>(framebuffer_x - framebuffer_layout.bottom_screen.left / 2) /
             (framebuffer_layout.bottom_screen.right / 2 -
              framebuffer_layout.bottom_screen.left / 2);
     } else {
-        touch_state->touch_x =
+        touch_state->local_x =
             static_cast<float>(framebuffer_x - framebuffer_layout.bottom_screen.left) /
             (framebuffer_layout.bottom_screen.right - framebuffer_layout.bottom_screen.left);
     }
-    touch_state->touch_y =
+    touch_state->local_y =
         static_cast<float>(framebuffer_y - framebuffer_layout.bottom_screen.top) /
         (framebuffer_layout.bottom_screen.bottom - framebuffer_layout.bottom_screen.top);
 
     if (!framebuffer_layout.is_rotated) {
-        std::swap(touch_state->touch_x, touch_state->touch_y);
-        touch_state->touch_x = 1.f - touch_state->touch_x;
+        std::swap(touch_state->local_x, touch_state->local_y);
+        touch_state->local_x = 1.f - touch_state->local_x;
     }
 
-    if (!touch_state->touch_pressed) {
+    if (!touch_state->local_pressed) {
         touch_state->press_count++;
     }
-    touch_state->touch_pressed = true;
+    touch_state->local_pressed = true;
     return true;
 }
 
 void EmuWindow::TouchReleased() {
     std::scoped_lock guard{touch_state->mutex};
-    if (touch_state->touch_pressed) {
-        touch_state->last_press_x = touch_state->touch_x;
-        touch_state->last_press_y = touch_state->touch_y;
+    if (touch_state->local_pressed) {
+        touch_state->last_press_x = touch_state->local_x;
+        touch_state->last_press_y = touch_state->local_y;
     }
-    touch_state->touch_pressed = false;
-    touch_state->touch_x = 0;
-    touch_state->touch_y = 0;
+    touch_state->local_pressed = false;
+    touch_state->local_x = 0;
+    touch_state->local_y = 0;
 }
 
 void EmuWindow::TouchMoved(unsigned framebuffer_x, unsigned framebuffer_y) {
-    if (!touch_state->touch_pressed)
-        return;
+    {
+        std::scoped_lock guard{touch_state->mutex};
+        if (!touch_state->local_pressed) {
+            return;
+        }
+    }
 
     if (!framebuffer_layout.IsWithinTouchscreen(framebuffer_x, framebuffer_y))
         std::tie(framebuffer_x, framebuffer_y) = ClipToTouchScreen(framebuffer_x, framebuffer_y);
 
     TouchPressed(framebuffer_x, framebuffer_y);
+}
+
+void EmuWindow::TouchPressedNormalized(float x, float y) {
+    if (!std::isfinite(x) || !std::isfinite(y)) {
+        return;
+    }
+    const float max_coord = std::nextafter(1.0f, 0.0f);
+    std::scoped_lock guard{touch_state->mutex};
+    touch_state->remote_x = std::clamp(x, 0.0f, max_coord);
+    touch_state->remote_y = std::clamp(y, 0.0f, max_coord);
+    if (!touch_state->remote_pressed) {
+        touch_state->press_count++;
+    }
+    touch_state->remote_pressed = true;
+}
+
+void EmuWindow::TouchMovedNormalized(float x, float y) {
+    if (!std::isfinite(x) || !std::isfinite(y)) {
+        return;
+    }
+    const float max_coord = std::nextafter(1.0f, 0.0f);
+    std::scoped_lock guard{touch_state->mutex};
+    if (!touch_state->remote_pressed) {
+        return;
+    }
+    touch_state->remote_x = std::clamp(x, 0.0f, max_coord);
+    touch_state->remote_y = std::clamp(y, 0.0f, max_coord);
+}
+
+void EmuWindow::TouchReleasedNormalized() {
+    std::scoped_lock guard{touch_state->mutex};
+    if (touch_state->remote_pressed) {
+        touch_state->last_press_x = touch_state->remote_x;
+        touch_state->last_press_y = touch_state->remote_y;
+    }
+    touch_state->remote_pressed = false;
+    touch_state->remote_x = 0.0f;
+    touch_state->remote_y = 0.0f;
+}
+
+void EmuWindow::SetBottomScreenCaptureSink(std::shared_ptr<BottomScreenCaptureSink> sink) {
+    std::scoped_lock guard{capture_sink_mutex};
+    capture_sink = std::move(sink);
+}
+
+std::shared_ptr<BottomScreenCaptureSink> EmuWindow::GetBottomScreenCaptureSink() const {
+    std::scoped_lock guard{capture_sink_mutex};
+    return capture_sink;
 }
 
 void EmuWindow::UpdateCurrentFramebufferLayout(u32 width, u32 height, bool is_portrait_mode) {

@@ -125,7 +125,8 @@ RendererVulkan::RendererVulkan(Core::System& system, Pica::PicaCore& pica_,
                                          renderpass_cache,
                                          update_queue,
                                          main_present_window.ImageCount()},
-      present_heap{instance, scheduler.GetMasterSemaphore(), PRESENT_BINDINGS, 32} {
+      present_heap{instance, scheduler.GetMasterSemaphore(), PRESENT_BINDINGS, 32},
+      screen_capture{instance, scheduler, main_present_window} {
     CompileShaders();
     BuildLayouts();
     BuildPipelines();
@@ -141,6 +142,7 @@ RendererVulkan::~RendererVulkan() {
     scheduler.Finish();
     main_present_window.WaitPresent();
     device.waitIdle();
+    screen_capture.Release();
 
     device.destroyShaderModule(present_vertex_shader);
     for (u32 i = 0; i < PRESENT_PIPELINES; i++) {
@@ -1000,6 +1002,63 @@ void RendererVulkan::DrawBottomScreen(const Layout::FramebufferLayout& layout,
     }
 }
 
+void RendererVulkan::DrawBottomScreenToFrame(Frame* frame, u32 width, u32 height) {
+    const auto sampler = present_samplers[!Settings::values.filter_mode.GetValue()];
+    const auto present_set = present_heap.Commit();
+    for (u32 index = 0; index < screen_infos.size(); index++) {
+        update_queue.AddImageSampler(present_set, 0, index, screen_infos[index].image_view,
+                                     sampler);
+    }
+
+    renderpass_cache.EndRendering();
+    scheduler.Record([this, width, height, frame, present_set,
+                      renderpass = main_present_window.Renderpass()](vk::CommandBuffer cmdbuf) {
+        const vk::Viewport viewport = {
+            .x = 0.0f,
+            .y = 0.0f,
+            .width = static_cast<float>(width),
+            .height = static_cast<float>(height),
+            .minDepth = 0.0f,
+            .maxDepth = 1.0f,
+        };
+        const vk::Rect2D scissor = {
+            .offset = {0, 0},
+            .extent = {width, height},
+        };
+        cmdbuf.setViewport(0, viewport);
+        cmdbuf.setScissor(0, scissor);
+
+        vk::ClearColorValue black_clear{};
+        black_clear.float32[3] = 1.0f;
+        const vk::ClearValue clear{.color = black_clear};
+        const vk::RenderPassBeginInfo renderpass_begin_info = {
+            .renderPass = renderpass,
+            .framebuffer = frame->framebuffer,
+            .renderArea =
+                vk::Rect2D{
+                    .offset = {0, 0},
+                    .extent = {frame->width, frame->height},
+                },
+            .clearValueCount = 1,
+            .pClearValues = &clear,
+        };
+
+        cmdbuf.beginRenderPass(renderpass_begin_info, vk::SubpassContents::eInline);
+        cmdbuf.bindPipeline(vk::PipelineBindPoint::eGraphics, present_pipelines[0]);
+        cmdbuf.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *present_pipeline_layout, 0,
+                                  present_set, {});
+    });
+    scheduler.MakeDirty(StateFlags::Pipeline | StateFlags::DescriptorSets);
+
+    draw_info.modelview = MakeOrthographicMatrix(width, height);
+    draw_info.layer = 0;
+    ApplySecondLayerOpacity(1.0f);
+    DrawSingleScreen(2, 0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height),
+                     Layout::DisplayOrientation::Landscape);
+
+    scheduler.Record([](vk::CommandBuffer cmdbuf) { cmdbuf.endRenderPass(); });
+}
+
 void RendererVulkan::DrawScreens(Frame* frame, const Layout::FramebufferLayout& layout,
                                  bool flipped) {
     if (settings.bg_color_update_requested.exchange(false)) {
@@ -1135,6 +1194,7 @@ void RendererVulkan::SwapBuffers() {
     const Layout::FramebufferLayout& layout = render_window.GetFramebufferLayout();
     PrepareRendertarget();
     RenderScreenshot();
+    screen_capture.Capture(*this);
     isSecondaryWindow = false;
     RenderToWindow(main_present_window, layout, false);
 #ifndef ANDROID

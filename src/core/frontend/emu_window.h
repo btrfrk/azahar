@@ -5,6 +5,7 @@
 #pragma once
 
 #include <memory>
+#include <mutex>
 #include <tuple>
 #include <utility>
 
@@ -31,6 +32,7 @@ enum class WindowSystemType : u8 {
 };
 
 struct Frame;
+class BottomScreenCaptureSink;
 /**
  * For smooth Vsync rendering, we want to always present the latest frame that the core generates,
  * but also make sure that rendering happens at the pace that the frontend dictates. This is a
@@ -209,6 +211,15 @@ public:
      */
     void TouchMoved(unsigned framebuffer_x, unsigned framebuffer_y);
 
+    /// Layout-independent normalized touch input in [0, 1] for remote bottom-screen viewers.
+    void TouchPressedNormalized(float x, float y);
+    void TouchMovedNormalized(float x, float y);
+    void TouchReleasedNormalized();
+
+    /// Registers or clears a thread-safe bottom-screen capture sink.
+    void SetBottomScreenCaptureSink(std::shared_ptr<BottomScreenCaptureSink> sink);
+    std::shared_ptr<BottomScreenCaptureSink> GetBottomScreenCaptureSink() const;
+
     /**
      * Returns currently active configuration.
      * @note Accesses to the returned object need not be consistent because it may be modified in
@@ -342,6 +353,9 @@ private:
     WindowConfig active_config{}; ///< Internal active configuration
 
     std::shared_ptr<TouchState> touch_state;
+
+    mutable std::mutex capture_sink_mutex;
+    std::shared_ptr<BottomScreenCaptureSink> capture_sink;
 
     /**
      * Clip the provided coordinates to be inside the touchscreen area.
