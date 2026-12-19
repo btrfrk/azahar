@@ -5,10 +5,13 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -29,8 +32,14 @@ public:
     static constexpr u16 kDefaultPort = 27500;
     static constexpr u32 kBufferFlagKeyFrame = 1;
     static constexpr u32 kBufferFlagCodecConfig = 2;
+    static constexpr u32 kBufferFlagControl = 0x100;
+    static constexpr u8 kActionMaxTouchPacket = 9;
+    static constexpr u8 kActionControl = 10;
+    static constexpr u32 kMaxControlMessageBytes = 65536;
+    static constexpr std::size_t kMaxResultQueueSize = 32;
 
     using ClientStatusCallback = std::function<void(bool connected)>;
+    using ControlCallback = std::function<void(u64 client_id, std::string json)>;
 
     explicit NetworkStreamer(Frontend::EmuWindow& render_window);
     ~NetworkStreamer() override;
@@ -50,6 +59,10 @@ public:
     }
 
     void SetClientStatusCallback(ClientStatusCallback callback);
+    void SetControlCallback(ControlCallback callback);
+    void PublishState(std::string json);
+    void PublishLibrary(std::shared_ptr<const std::vector<std::string>> chunks);
+    void SendResult(u64 client_id, std::string json);
 
     /// Clears the pending/cached frame and emits a black frame if a viewer is connected.
     void ClearCachedFrame();
@@ -72,10 +85,16 @@ private:
         Frontend::CapturePixelFormat format = Frontend::CapturePixelFormat::BGRA8;
     };
 
+    struct QueuedResult {
+        u64 client_id = 0;
+        std::string json;
+    };
+
     void AcceptLoop();
     void TouchLoop(std::shared_ptr<ClientSocket> client, u64 client_id);
     void EncodeLoop();
 
+    bool RecvExact(const std::shared_ptr<ClientSocket>& client, u8* dst, std::size_t len);
     bool SendFramedPacket(const std::shared_ptr<ClientSocket>& client, u64 client_id,
                           const u8* data, u32 size, u32 flags);
     void HandleSendError(const std::shared_ptr<ClientSocket>& client, u64 client_id);
@@ -94,6 +113,7 @@ private:
     std::shared_ptr<ClientSocket> active_client;
     u64 active_client_id = 0;
     ClientStatusCallback status_callback;
+    ControlCallback control_callback;
 
     std::mutex frame_mutex;
     std::condition_variable frame_cv;
@@ -101,6 +121,12 @@ private:
     bool has_pending_frame = false;
     bool clear_requested = false;
     bool client_changed = false;
+    std::string published_state;
+    u64 state_generation = 0;
+    std::shared_ptr<const std::vector<std::string>> published_library;
+    u64 library_generation = 0;
+    std::deque<QueuedResult> result_queue;
+    std::chrono::steady_clock::time_point last_send_time{}; // Owned exclusively by encode_thread.
 
     std::thread accept_thread;
     std::thread touch_thread; // Solely owned and joined by accept_thread.

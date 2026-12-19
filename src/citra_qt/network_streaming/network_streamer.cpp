@@ -6,6 +6,8 @@
 #include <array>
 #include <cerrno>
 #include <cstring>
+#include <optional>
+#include <utility>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
@@ -38,6 +40,7 @@ namespace {
 
 constexpr int kSendBufferSize = 131072;
 constexpr int kSendTimeoutSec = 2;
+constexpr auto kHeartbeatInterval = std::chrono::seconds(5);
 
 class H264Encoder {
 public:
@@ -334,6 +337,50 @@ void NetworkStreamer::SetClientStatusCallback(ClientStatusCallback callback) {
     status_callback = std::move(callback);
 }
 
+void NetworkStreamer::SetControlCallback(ControlCallback callback) {
+    std::scoped_lock lock{client_mutex};
+    control_callback = std::move(callback);
+}
+
+void NetworkStreamer::PublishState(std::string json) {
+    if (json.empty()) {
+        return;
+    }
+    {
+        std::scoped_lock lock{frame_mutex};
+        published_state = std::move(json);
+        ++state_generation;
+    }
+    frame_cv.notify_one();
+}
+
+void NetworkStreamer::PublishLibrary(std::shared_ptr<const std::vector<std::string>> chunks) {
+    {
+        std::scoped_lock lock{frame_mutex};
+        published_library = std::move(chunks);
+        ++library_generation;
+    }
+    frame_cv.notify_one();
+}
+
+void NetworkStreamer::SendResult(u64 client_id, std::string json) {
+    if (json.empty()) {
+        return;
+    }
+    {
+        std::scoped_lock lock{frame_mutex};
+        if (!has_active_client.load(std::memory_order_acquire)) {
+            result_queue.clear();
+            return;
+        }
+        if (result_queue.size() >= kMaxResultQueueSize) {
+            result_queue.pop_front();
+        }
+        result_queue.push_back(QueuedResult{.client_id = client_id, .json = std::move(json)});
+    }
+    frame_cv.notify_one();
+}
+
 bool NetworkStreamer::Start(u16 port) {
     if (running.load(std::memory_order_acquire)) {
         return true;
@@ -394,6 +441,7 @@ bool NetworkStreamer::Start(u16 port) {
         has_pending_frame = false;
         clear_requested = false;
         client_changed = false;
+        result_queue.clear();
     }
     {
         std::scoped_lock lock{client_mutex};
@@ -607,53 +655,93 @@ void NetworkStreamer::AcceptLoop() {
     }
 }
 
+bool NetworkStreamer::RecvExact(const std::shared_ptr<ClientSocket>& client, u8* dst,
+                                std::size_t len) {
+    std::size_t received = 0;
+    while (received < len) {
+        const ssize_t n = ::recv(client->Fd(), dst + received, len - received, 0);
+        if (n > 0) {
+            received += static_cast<std::size_t>(n);
+        } else if (n < 0 && errno == EINTR) {
+            if (stopping.load(std::memory_order_acquire) || client->IsShutdown()) {
+                return false;
+            }
+            continue;
+        } else {
+            return false;
+        }
+    }
+    return true;
+}
+
 void NetworkStreamer::TouchLoop(std::shared_ptr<ClientSocket> client, u64 client_id) {
-    u8 buf[9];
     while (!stopping.load(std::memory_order_acquire)) {
-        std::size_t received = 0;
-        bool ok = true;
-        while (received < sizeof(buf)) {
-            const ssize_t n = ::recv(client->Fd(), buf + received, sizeof(buf) - received, 0);
-            if (n > 0) {
-                received += static_cast<std::size_t>(n);
-            } else if (n < 0 && errno == EINTR) {
-                if (stopping.load(std::memory_order_acquire) || client->IsShutdown()) {
-                    ok = false;
-                    break;
-                }
-                continue;
-            } else {
-                ok = false;
+        u8 action = 0;
+        if (!RecvExact(client, &action, 1)) {
+            break;
+        }
+
+        if (action <= kActionMaxTouchPacket) {
+            u8 coords[8];
+            if (!RecvExact(client, coords, sizeof(coords))) {
                 break;
             }
-        }
-        if (!ok) {
-            break;
-        }
 
-        const u8 action = buf[0];
-        u32 raw_x_be = 0;
-        u32 raw_y_be = 0;
-        std::memcpy(&raw_x_be, buf + 1, sizeof(u32));
-        std::memcpy(&raw_y_be, buf + 5, sizeof(u32));
-        const u32 raw_x = ntohl(raw_x_be);
-        const u32 raw_y = ntohl(raw_y_be);
-        float norm_x = 0.0f;
-        float norm_y = 0.0f;
-        std::memcpy(&norm_x, &raw_x, sizeof(float));
-        std::memcpy(&norm_y, &raw_y, sizeof(float));
+            u32 raw_x_be = 0;
+            u32 raw_y_be = 0;
+            std::memcpy(&raw_x_be, coords, sizeof(u32));
+            std::memcpy(&raw_y_be, coords + 4, sizeof(u32));
+            const u32 raw_x = ntohl(raw_x_be);
+            const u32 raw_y = ntohl(raw_y_be);
+            float norm_x = 0.0f;
+            float norm_y = 0.0f;
+            std::memcpy(&norm_x, &raw_x, sizeof(float));
+            std::memcpy(&norm_y, &raw_y, sizeof(float));
 
-        switch (action) {
-        case 0:
-            render_window.TouchPressedNormalized(norm_x, norm_y);
-            break;
-        case 1:
-            render_window.TouchMovedNormalized(norm_x, norm_y);
-            break;
-        case 2:
-            render_window.TouchReleasedNormalized();
-            break;
-        default:
+            switch (action) {
+            case 0:
+                render_window.TouchPressedNormalized(norm_x, norm_y);
+                break;
+            case 1:
+                render_window.TouchMovedNormalized(norm_x, norm_y);
+                break;
+            case 2:
+                render_window.TouchReleasedNormalized();
+                break;
+            default:
+                break;
+            }
+        } else if (action == kActionControl) {
+            u8 size_buf[4];
+            if (!RecvExact(client, size_buf, sizeof(size_buf))) {
+                break;
+            }
+            u32 size_be = 0;
+            std::memcpy(&size_be, size_buf, sizeof(u32));
+            const u32 size = ntohl(size_be);
+            if (size == 0 || size > kMaxControlMessageBytes) {
+                LOG_WARNING(Frontend,
+                            "NetworkStreamer: invalid control packet size {}, disconnecting", size);
+                break;
+            }
+            std::string json(size, '\0');
+            if (!RecvExact(client, reinterpret_cast<u8*>(json.data()), size)) {
+                break;
+            }
+
+            ControlCallback cb;
+            {
+                std::scoped_lock lock{client_mutex};
+                if (active_client && active_client_id == client_id) {
+                    cb = control_callback;
+                }
+            }
+            if (cb) {
+                cb(client_id, std::move(json));
+            }
+        } else {
+            LOG_WARNING(Frontend, "NetworkStreamer: unknown packet action {}, disconnecting",
+                        action);
             break;
         }
     }
@@ -691,17 +779,47 @@ void NetworkStreamer::EncodeLoop() {
     u64 last_served_client_id = 0;
     bool config_sent_for_client = false;
     bool need_idr = false;
+    u64 sent_state_gen = 0;
+    u64 sending_library_gen = 0;
+    std::size_t next_library_chunk = 0;
+    last_send_time = std::chrono::steady_clock::now();
+
+    const auto is_control_pending = [&]() {
+        if (last_served_client_id == 0) {
+            return false;
+        }
+        if (state_generation != 0 && state_generation != sent_state_gen) {
+            return true;
+        }
+        if (!result_queue.empty()) {
+            return true;
+        }
+        if (library_generation != sending_library_gen) {
+            return true;
+        }
+        return published_library != nullptr && next_library_chunk < published_library->size();
+    };
 
     while (!stopping.load(std::memory_order_acquire)) {
         bool got_frame = false;
         bool do_clear = false;
         bool got_client_change = false;
+        bool heartbeat_due = false;
         {
             std::unique_lock lock{frame_mutex};
-            frame_cv.wait(lock, [this] {
+            const auto predicate = [&] {
                 return stopping.load(std::memory_order_acquire) || has_pending_frame ||
-                       clear_requested || client_changed;
-            });
+                       clear_requested || client_changed || is_control_pending();
+            };
+            if (last_served_client_id != 0) {
+                const auto deadline = last_send_time + kHeartbeatInterval;
+                if (!frame_cv.wait_until(lock, deadline, predicate) ||
+                    std::chrono::steady_clock::now() >= deadline) {
+                    heartbeat_due = true;
+                }
+            } else {
+                frame_cv.wait(lock, predicate);
+            }
             if (stopping.load(std::memory_order_acquire)) {
                 break;
             }
@@ -731,10 +849,102 @@ void NetworkStreamer::EncodeLoop() {
             client_id = active_client_id;
         }
 
-        if (client && client_id != last_served_client_id) {
+        if (!client) {
+            last_served_client_id = 0;
+            sent_state_gen = 0;
+            sending_library_gen = 0;
+            next_library_chunk = 0;
+            config_sent_for_client = false;
+            {
+                std::scoped_lock lock{frame_mutex};
+                result_queue.clear();
+            }
+            if (do_clear && !got_frame) {
+                last_frame.pixels.clear();
+                last_frame.pixels.shrink_to_fit();
+                last_frame.width = 0;
+                last_frame.height = 0;
+            }
+            // Release encoder resources while idle with no connected device.
+            if (encoder.IsInitialized()) {
+                encoder.Reset();
+            }
+            continue;
+        }
+
+        if (client_id != last_served_client_id) {
             last_served_client_id = client_id;
             config_sent_for_client = false;
             need_idr = true;
+            sent_state_gen = 0;
+            sending_library_gen = 0;
+            next_library_chunk = 0;
+            last_send_time = std::chrono::steady_clock::now();
+            heartbeat_due = false;
+        }
+
+        std::optional<std::string> state_to_send;
+        std::vector<std::string> results_to_send;
+        std::optional<std::string> library_chunk_to_send;
+        {
+            std::scoped_lock lock{frame_mutex};
+            if (state_generation != 0 && (state_generation != sent_state_gen || heartbeat_due)) {
+                sent_state_gen = state_generation;
+                if (!published_state.empty()) {
+                    state_to_send = published_state;
+                } else if (heartbeat_due) {
+                    last_send_time = std::chrono::steady_clock::now();
+                }
+            } else if (heartbeat_due) {
+                last_send_time = std::chrono::steady_clock::now();
+            }
+
+            while (!result_queue.empty()) {
+                QueuedResult item = std::move(result_queue.front());
+                result_queue.pop_front();
+                if (item.client_id == client_id && !item.json.empty()) {
+                    results_to_send.push_back(std::move(item.json));
+                }
+            }
+
+            if (library_generation != sending_library_gen) {
+                sending_library_gen = library_generation;
+                next_library_chunk = 0;
+            }
+            if (published_library && next_library_chunk < published_library->size()) {
+                const std::string& chunk = (*published_library)[next_library_chunk];
+                ++next_library_chunk;
+                if (!chunk.empty()) {
+                    library_chunk_to_send = chunk;
+                }
+            }
+        }
+
+        if (state_to_send) {
+            if (!SendFramedPacket(client, client_id,
+                                  reinterpret_cast<const u8*>(state_to_send->data()),
+                                  static_cast<u32>(state_to_send->size()), kBufferFlagControl)) {
+                continue;
+            }
+        }
+        bool result_send_ok = true;
+        for (const std::string& res : results_to_send) {
+            if (!SendFramedPacket(client, client_id, reinterpret_cast<const u8*>(res.data()),
+                                  static_cast<u32>(res.size()), kBufferFlagControl)) {
+                result_send_ok = false;
+                break;
+            }
+        }
+        if (!result_send_ok) {
+            continue;
+        }
+        if (library_chunk_to_send) {
+            if (!SendFramedPacket(client, client_id,
+                                  reinterpret_cast<const u8*>(library_chunk_to_send->data()),
+                                  static_cast<u32>(library_chunk_to_send->size()),
+                                  kBufferFlagControl)) {
+                continue;
+            }
         }
 
         if (do_clear && !got_frame) {
@@ -742,7 +952,7 @@ void NetworkStreamer::EncodeLoop() {
             last_frame.pixels.shrink_to_fit();
             last_frame.width = 0;
             last_frame.height = 0;
-            if (client && encoder.IsInitialized()) {
+            if (encoder.IsInitialized()) {
                 if (!config_sent_for_client) {
                     const auto& cfg = encoder.CodecConfig();
                     if (!cfg.empty()) {
@@ -770,15 +980,6 @@ void NetworkStreamer::EncodeLoop() {
                     });
                 }
             }
-            continue;
-        }
-
-        if (!client) {
-            // Release encoder resources while idle with no connected device.
-            if (encoder.IsInitialized()) {
-                encoder.Reset();
-            }
-            config_sent_for_client = false;
             continue;
         }
 
@@ -880,6 +1081,7 @@ bool NetworkStreamer::SendFramedPacket(const std::shared_ptr<ClientSocket>& clie
             }
         }
     }
+    last_send_time = std::chrono::steady_clock::now();
     return true;
 }
 

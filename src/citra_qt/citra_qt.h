@@ -452,6 +452,7 @@ private:
     // Whether game was paused due to stopping video dumping
     bool game_paused_for_dumping = false;
 #ifdef ENABLE_NETWORK_STREAMING
+    friend class NetworkStreaming::Controller;
     std::unique_ptr<NetworkStreaming::Controller> network_streaming;
 #endif
 

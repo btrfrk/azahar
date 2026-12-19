@@ -1507,6 +1507,11 @@ bool GMainWindow::LoadROM(const QString& filename) {
         system.Load(*render_window, filename.toStdString(), secondary_window)};
 
     if (result != Core::System::ResultStatus::Success) {
+#ifdef ENABLE_NETWORK_STREAMING
+        if (network_streaming && network_streaming->HandleLoadError(result)) {
+            return false;
+        }
+#endif
         QString invalid_format = tr("Invalid application format");
         QString invalid_format_description =
             tr("The application file format not supported.<br>Please make sure you are using one "
@@ -2776,7 +2781,8 @@ void GMainWindow::OnResumeGame(bool first_start) {
     graphics_api_button->setEnabled(false);
     qRegisterMetaType<Core::System::ResultStatus>("Core::System::ResultStatus");
     qRegisterMetaType<std::string>("std::string");
-    connect(emu_thread.get(), &EmuThread::ErrorThrown, this, &GMainWindow::OnCoreError);
+    connect(emu_thread.get(), &EmuThread::ErrorThrown, this, &GMainWindow::OnCoreError,
+            Qt::UniqueConnection);
 
     UpdateMenuState();
 
@@ -4214,6 +4220,11 @@ bool GMainWindow::ShowExceptionDialog(Core::System::ResultStatus result,
 }
 
 void GMainWindow::OnCoreError(Core::System::ResultStatus result, std::string details) {
+#ifdef ENABLE_NETWORK_STREAMING
+    if (network_streaming && network_streaming->HandleCoreError(result, details)) {
+        return;
+    }
+#endif
     QString status_message;
 
     // Handle exception dialogs separately
