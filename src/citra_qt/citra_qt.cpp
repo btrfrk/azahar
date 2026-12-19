@@ -73,6 +73,9 @@
 #ifdef ENABLE_FFMPEG
 #include "citra_qt/dumping/dumping_dialog.h"
 #endif
+#ifdef ENABLE_NETWORK_STREAMING
+#include "citra_qt/network_streaming/qt_controller.h"
+#endif
 #include "citra_qt/game_list.h"
 #include "citra_qt/hotkeys.h"
 #include "citra_qt/loading_screen.h"
@@ -564,6 +567,9 @@ GMainWindow::GMainWindow(Core::System& system_)
 }
 
 GMainWindow::~GMainWindow() {
+#ifdef ENABLE_NETWORK_STREAMING
+    network_streaming.reset();
+#endif
     // Will get automatically deleted otherwise
     if (!render_window->parent()) {
         delete render_window;
@@ -1313,6 +1319,10 @@ void GMainWindow::ConnectMenuEvents() {
     connect_menu(ui->action_Capture_Screenshot, &GMainWindow::OnCaptureScreenshot);
 #ifdef ENABLE_FFMPEG
     connect_menu(ui->action_Dump_Video, &GMainWindow::OnDumpVideo);
+#endif
+#ifdef ENABLE_NETWORK_STREAMING
+    network_streaming = std::make_unique<NetworkStreaming::Controller>(*this, *render_window);
+    network_streaming->SetEnabled(UISettings::values.enable_touch_screen_streaming.GetValue());
 #endif
 
     // Tools debug
@@ -3164,6 +3174,12 @@ void GMainWindow::OnConfigure() {
             SetGamemodeEnabled(Settings::values.enable_gamemode.GetValue());
         }
 #endif
+#ifdef ENABLE_NETWORK_STREAMING
+        if (network_streaming) {
+            network_streaming->SetEnabled(
+                UISettings::values.enable_touch_screen_streaming.GetValue());
+        }
+#endif
         if (!multiplayer_state->IsHostingPublicRoom())
             multiplayer_state->UpdateCredentials();
         emit UpdateThemedIcons();
@@ -4342,6 +4358,10 @@ void GMainWindow::closeEvent(QCloseEvent* event) {
     if (emu_thread) {
         ShutdownGame();
     }
+
+#ifdef ENABLE_NETWORK_STREAMING
+    network_streaming.reset();
+#endif
 
     // Save settings in case they were changed from outside the configuration menu.
     config->Save();

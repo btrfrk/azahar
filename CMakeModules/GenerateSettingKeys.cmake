@@ -251,6 +251,7 @@ if (ENABLE_QT)
         "useOnScreenSoftwareKeyboard"
         "inserted_cartridge"
         "enable_discord_presence"
+        "enable_touch_screen_streaming"
         "iconSize"
         "row1" # The keys for this and...
         "row2" # this suck ass.

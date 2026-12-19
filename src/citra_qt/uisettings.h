@@ -108,6 +108,11 @@ struct Values {
     Settings::Setting<bool> enable_discord_presence{true, Settings::Keys::enable_discord_presence};
 #endif
 
+#ifdef ENABLE_NETWORK_STREAMING
+    Settings::Setting<bool> enable_touch_screen_streaming{
+        true, Settings::Keys::enable_touch_screen_streaming};
+#endif
+
     // Game List
     Settings::Setting<GameListIconSize> game_list_icon_size{GameListIconSize::LargeIcon,
                                                             Settings::Keys::iconSize};

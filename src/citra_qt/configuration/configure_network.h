@@ -11,6 +11,10 @@ namespace Ui {
 class ConfigureWeb;
 }
 
+class QCheckBox;
+class QGroupBox;
+class QLabel;
+
 class ConfigureWeb : public QWidget {
     Q_OBJECT
 
@@ -24,4 +28,9 @@ public:
 
 private:
     std::unique_ptr<Ui::ConfigureWeb> ui;
+#ifdef ENABLE_NETWORK_STREAMING
+    QGroupBox* touch_screen_group = nullptr;
+    QCheckBox* toggle_touch_screen_streaming = nullptr;
+    QLabel* touch_screen_hint = nullptr;
+#endif
 };

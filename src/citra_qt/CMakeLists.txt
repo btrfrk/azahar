@@ -383,6 +383,31 @@ if (ENABLE_FFMPEG)
     target_include_directories(citra_qt PRIVATE ${FFMPEG_INCLUDE_DIRS})
 endif()
 
+if (UNIX AND NOT APPLE)
+    find_package(PkgConfig QUIET)
+    if (PkgConfig_FOUND)
+        pkg_check_modules(AVAHI_CLIENT QUIET IMPORTED_TARGET avahi-client)
+        if (NOT ENABLE_FFMPEG)
+            pkg_check_modules(NETSTREAM_FFMPEG QUIET IMPORTED_TARGET libavcodec libavfilter libavutil)
+        endif()
+    endif()
+    if (AVAHI_CLIENT_FOUND AND (ENABLE_FFMPEG OR NETSTREAM_FFMPEG_FOUND))
+        target_sources(citra_qt PRIVATE
+            network_streaming/avahi_publisher.cpp
+            network_streaming/avahi_publisher.h
+            network_streaming/client_socket.h
+            network_streaming/network_streamer.cpp
+            network_streaming/network_streamer.h
+            network_streaming/qt_controller.cpp
+            network_streaming/qt_controller.h
+        )
+        target_link_libraries(citra_qt PRIVATE PkgConfig::AVAHI_CLIENT)
+        if (NOT ENABLE_FFMPEG)
+            target_link_libraries(citra_qt PRIVATE PkgConfig::NETSTREAM_FFMPEG)
+        endif()
+        target_compile_definitions(citra_qt PRIVATE -DENABLE_NETWORK_STREAMING)
+    endif()
+endif()
 
 if (CITRA_USE_PRECOMPILED_HEADERS)
     target_precompile_headers(citra_qt PRIVATE precompiled_headers.h)

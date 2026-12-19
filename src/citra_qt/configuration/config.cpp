@@ -872,6 +872,9 @@ void QtConfig::ReadUIValues() {
 #ifdef ENABLE_DISCORD_RPC
         ReadBasicSetting(UISettings::values.enable_discord_presence);
 #endif
+#ifdef ENABLE_NETWORK_STREAMING
+        ReadBasicSetting(UISettings::values.enable_touch_screen_streaming);
+#endif
         ReadBasicSetting(UISettings::values.screenshot_resolution_factor);
 
         ReadUILayoutValues();
@@ -1424,6 +1427,9 @@ void QtConfig::SaveUIValues() {
                      QString::fromUtf8(UISettings::themes[0].second));
 #ifdef ENABLE_DISCORD_RPC
         WriteBasicSetting(UISettings::values.enable_discord_presence);
+#endif
+#ifdef ENABLE_NETWORK_STREAMING
+        WriteBasicSetting(UISettings::values.enable_touch_screen_streaming);
 #endif
         WriteBasicSetting(UISettings::values.screenshot_resolution_factor);
 

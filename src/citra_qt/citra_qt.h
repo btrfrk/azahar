@@ -77,6 +77,12 @@ class DiscordInterface;
 }
 #endif
 
+#ifdef ENABLE_NETWORK_STREAMING
+namespace NetworkStreaming {
+class Controller;
+}
+#endif
+
 namespace PlayTime {
 class PlayTimeManager;
 }
@@ -445,6 +451,9 @@ private:
     bool game_shutdown_delayed = false;
     // Whether game was paused due to stopping video dumping
     bool game_paused_for_dumping = false;
+#ifdef ENABLE_NETWORK_STREAMING
+    std::unique_ptr<NetworkStreaming::Controller> network_streaming;
+#endif
 
     int gdbport_from_arg = -1;
 
